@@ -1,0 +1,234 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Real-time chat - API Gateway WebSocket + Lambda + DynamoDB.
+  Upload this single file in the AWS Console (CloudFormation > Create stack >
+  Upload a template file). It creates every resource automatically:
+  no manual DynamoDB, Lambda, IAM or API Gateway creation needed.
+
+Resources:
+
+  # ---------- DynamoDB: stores who is connected ----------
+  ConnectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: connectionId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: connectionId
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  # ---------- IAM role the Lambda function runs with ----------
+  ChatFunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: chat-data-and-connections
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Scan
+                Resource: !GetAtt ConnectionsTable.Arn
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatWebSocketApi}/*"
+
+  # ---------- Lambda: one function handles all four routes ----------
+  ChatFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs20.x
+      Handler: index.handler
+      Role: !GetAtt ChatFunctionRole.Arn
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          CONNECTIONS_TABLE: !Ref ConnectionsTable
+      Code:
+        ZipFile: |
+          const { DynamoDBClient, PutItemCommand, DeleteItemCommand, ScanCommand } =
+            require("@aws-sdk/client-dynamodb");
+          const { ApiGatewayManagementApiClient, PostToConnectionCommand } =
+            require("@aws-sdk/client-apigatewaymanagementapi");
+
+          const db = new DynamoDBClient({});
+          const TABLE = process.env.CONNECTIONS_TABLE;
+          const clean = (v, max) => String(v ?? "").trim().slice(0, max);
+
+          async function scanAll() {
+            const items = [];
+            let startKey;
+            do {
+              const page = await db.send(new ScanCommand({
+                TableName: TABLE, ExclusiveStartKey: startKey,
+              }));
+              items.push(...(page.Items ?? []));
+              startKey = page.LastEvaluatedKey;
+            } while (startKey);
+            return items.map((i) => i.connectionId.S);
+          }
+
+          async function broadcast(event, payload, exceptId) {
+            const { domainName, stage } = event.requestContext;
+            const apigw = new ApiGatewayManagementApiClient({
+              endpoint: `https://${domainName}/${stage}`,
+            });
+            const ids = (await scanAll()).filter((id) => id !== exceptId);
+            await Promise.all(ids.map(async (id) => {
+              try {
+                await apigw.send(new PostToConnectionCommand({
+                  ConnectionId: id,
+                  Data: Buffer.from(JSON.stringify(payload)),
+                }));
+              } catch (err) {
+                if (err.$metadata?.httpStatusCode === 410 || err.name === "GoneException") {
+                  await db.send(new DeleteItemCommand({
+                    TableName: TABLE, Key: { connectionId: { S: id } },
+                  })).catch(() => {});
+                } else {
+                  console.error("postToConnection failed", id, err);
+                }
+              }
+            }));
+          }
+
+          exports.handler = async (event) => {
+            const route = event.requestContext.routeKey;
+            const connectionId = event.requestContext.connectionId;
+
+            if (route === "$connect") {
+              const username = clean(event.queryStringParameters?.username, 32) || "Anonymous";
+              await db.send(new PutItemCommand({
+                TableName: TABLE,
+                Item: {
+                  connectionId: { S: connectionId },
+                  username: { S: username },
+                  connectedAt: { S: new Date().toISOString() },
+                  ttl: { N: String(Math.floor(Date.now() / 1000) + 24 * 60 * 60) },
+                },
+              }));
+              await broadcast(event, {
+                type: "system",
+                message: `${username} joined the chat`,
+                sentAt: new Date().toISOString(),
+              }, connectionId);
+              return { statusCode: 200, body: "Connected." };
+            }
+
+            if (route === "$disconnect") {
+              await db.send(new DeleteItemCommand({
+                TableName: TABLE, Key: { connectionId: { S: connectionId } },
+              }));
+              return { statusCode: 200, body: "Disconnected." };
+            }
+
+            if (route === "sendMessage") {
+              let body;
+              try { body = JSON.parse(event.body ?? "{}"); }
+              catch { return { statusCode: 400, body: "Body must be JSON." }; }
+              const username = clean(body.username, 32) || "Anonymous";
+              const message = clean(body.message, 1000);
+              if (!message) return { statusCode: 400, body: "message is required." };
+              const payload = {
+                type: "message", username, message,
+                sentAt: new Date().toISOString(),
+              };
+              const clientMsgId = clean(body.clientMsgId, 64);
+              if (clientMsgId) payload.clientMsgId = clientMsgId;
+              await broadcast(event, payload, null);
+              return { statusCode: 200, body: "Message sent." };
+            }
+
+            return { statusCode: 400, body: 'Unknown action. Use {"action":"sendMessage", ...}.' };
+          };
+
+  # ---------- API Gateway WebSocket API ----------
+  ChatWebSocketApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: realtime-chat
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: $request.body.action
+
+  ChatIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ChatFunction.Arn}/invocations"
+
+  ConnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      RouteKey: $connect
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${ChatIntegration}"
+
+  DisconnectRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      RouteKey: $disconnect
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${ChatIntegration}"
+
+  SendMessageRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      RouteKey: sendMessage
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${ChatIntegration}"
+
+  DefaultRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      RouteKey: $default
+      AuthorizationType: NONE
+      Target: !Sub "integrations/${ChatIntegration}"
+
+  ChatStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref ChatWebSocketApi
+      StageName: prod
+      AutoDeploy: true
+
+  ApiInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref ChatFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ChatWebSocketApi}/*"
+
+Outputs:
+  WebSocketUrl:
+    Description: Paste this into index.html as WS_URL
+    Value: !Sub "wss://${ChatWebSocketApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+  ConnectionsTableName:
+    Description: DynamoDB table created by this template
+    Value: !Ref ConnectionsTable
+  ChatFunctionName:
+    Description: Lambda function created by this template
+    Value: !Ref ChatFunction
