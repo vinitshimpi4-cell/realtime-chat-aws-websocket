@@ -1,0 +1,10 @@
+{
+  "description": "Lambda handlers for the API Gateway WebSocket chat. AWS SDK v3 is provided by the Lambda Node.js runtime, so there are no runtime dependencies to bundle.",
+  "name": "realtime-chat-backend",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/chat.test.js"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

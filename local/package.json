@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "description": "Local stand-in for API Gateway + Lambda + DynamoDB, speaking the exact same JSON protocol, so you can demo the chat before deploying to AWS.",
+  "name": "realtime-chat-local",
+  "private": true,
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

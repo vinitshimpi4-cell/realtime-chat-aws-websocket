@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; }
+main.join { max-width: 420px; margin: 12vh auto; padding: 2rem; text-align: center; }
+main.join form { display: flex; gap: .5rem; margin: 1.5rem 0 .75rem; }
+input { flex: 1; padding: .7rem .9rem; border-radius: .6rem; border: 1px solid #334155; background: #1e293b; color: inherit; font-size: 1rem; }
+button { padding: .7rem 1.1rem; border: 0; border-radius: .6rem; background: #f59e0b; color: #111827; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+small { color: #94a3b8; word-break: break-all; }
+
+main.chat { display: flex; flex-direction: column; height: 100dvh; max-width: 760px; margin: 0 auto; }
+main.chat header { display: flex; align-items: center; gap: .5rem; padding: 1rem; border-bottom: 1px solid #1e293b; }
+.dot { width: .6rem; height: .6rem; border-radius: 50%; background: #ef4444; display: inline-block; }
+.dot.connected { background: #22c55e; }
+.me { margin-left: auto; color: #94a3b8; }
+.messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.system { text-align: center; color: #94a3b8; font-size: .85rem; }
+.bubble { max-width: 75%; padding: .55rem .8rem; border-radius: 1rem; background: #1e293b; align-self: flex-start; }
+.bubble.mine { background: #b45309; align-self: flex-end; }
+.meta { font-size: .75rem; opacity: .8; display: flex; gap: .5rem; margin-bottom: .15rem; }
+.composer { display: flex; gap: .5rem; padding: 1rem; border-top: 1px solid #1e293b; }
