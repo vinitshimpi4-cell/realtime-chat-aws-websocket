@@ -6,46 +6,164 @@
 <title>Real-Time Chat — Lambda + WebSocket + API Gateway</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; min-height: 100vh; }
-  .app { width: min(720px, 100%); display: flex; flex-direction: column; padding: 16px; gap: 12px; }
-  h1 { font-size: 20px; margin: 8px 0 0; }
-  .sub { color: #94a3b8; font-size: 13px; margin: 0; }
-  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
-  input[type="text"] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 15px; }
-  button { padding: 10px 16px; border: 0; border-radius: 8px; background: #f59e0b; color: #111827; font-weight: 600; cursor: pointer; font-size: 15px; }
-  button:disabled { opacity: .5; cursor: default; }
-  .row { display: flex; gap: 8px; }
-  .row input { flex: 1; }
-  #status { font-size: 13px; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; margin-right: 6px; }
-  .dot.on { background: #22c55e; }
-  #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 320px; max-height: 60vh; }
-  .msg { max-width: 80%; padding: 8px 12px; border-radius: 14px; background: #334155; align-self: flex-start; word-break: break-word; }
-  .msg.me { background: #b45309; align-self: flex-end; }
-  .msg .who { display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 2px; }
-  .system { align-self: center; font-size: 12px; color: #94a3b8; background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 999px; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    background: #d1d7db;
+    display: flex; justify-content: center; align-items: stretch;
+  }
+  .phone {
+    width: min(480px, 100%);
+    height: 100dvh;
+    display: flex; flex-direction: column;
+    background: #ece5dd;
+    box-shadow: 0 0 24px rgba(0,0,0,.25);
+  }
+  @media (min-width: 560px) {
+    body { align-items: center; padding: 20px 0; }
+    .phone { height: min(820px, calc(100dvh - 40px)); border-radius: 10px; overflow: hidden; }
+  }
+
+  /* Header — WhatsApp teal */
+  header {
+    background: #008069; color: #fff;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; flex: none;
+  }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%; flex: none;
+    background: #25d366; color: #075e54;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 17px;
+  }
+  .head-text { flex: 1; min-width: 0; }
+  .head-title { font-size: 16.5px; font-weight: 600; line-height: 1.2; }
+  .head-sub { font-size: 12.5px; color: #d9f2e6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head-icons { display: flex; gap: 18px; font-size: 18px; opacity: .95; }
+
+  /* Join screen */
+  #joinCard {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 28px; text-align: center;
+    background: #f0f2f5;
+  }
+  #joinCard .big-avatar {
+    width: 92px; height: 92px; border-radius: 50%;
+    background: #25d366; color: #fff; font-size: 42px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #joinCard h1 { margin: 0; font-size: 22px; color: #111b21; font-weight: 600; }
+  #joinCard p { margin: 0; color: #667781; font-size: 14px; max-width: 320px; }
+  #joinCard input {
+    width: 100%; max-width: 320px; padding: 12px 16px; font-size: 15px;
+    border: 1px solid #d1d7db; border-radius: 24px; outline: none; background: #fff; color: #111b21;
+  }
+  #joinCard input:focus { border-color: #25d366; }
+  #join {
+    width: 100%; max-width: 320px; padding: 12px; font-size: 15.5px; font-weight: 600;
+    border: 0; border-radius: 24px; background: #25d366; color: #fff; cursor: pointer;
+  }
+  #join:hover { background: #1eb85a; }
+
+  /* Chat area */
+  #chatCard { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #messages {
+    flex: 1; overflow-y: auto; padding: 14px 12px 8px;
+    display: flex; flex-direction: column; gap: 3px;
+    background-color: #ece5dd;
+    background-image: radial-gradient(rgba(0,0,0,.045) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+  .day-pill, .system {
+    align-self: center; background: #fdf3c6; color: #54656f;
+    font-size: 12px; padding: 5px 12px; border-radius: 8px;
+    box-shadow: 0 1px 1px rgba(0,0,0,.13); margin: 6px 0;
+    text-align: center; max-width: 88%;
+  }
+  .system { background: #fff; }
+  .msg {
+    max-width: 78%; padding: 6px 8px 4px 10px; margin-top: 5px;
+    border-radius: 8px; position: relative;
+    background: #fff; color: #111b21;
+    box-shadow: 0 1px 1px rgba(0,0,0,.13);
+    align-self: flex-start; border-top-left-radius: 0;
+    font-size: 14.5px; line-height: 1.38; word-break: break-word;
+  }
+  .msg.me {
+    background: #d9fdd3; align-self: flex-end;
+    border-top-left-radius: 8px; border-top-right-radius: 0;
+  }
+  .msg .who { display: block; font-size: 12.5px; font-weight: 700; margin-bottom: 1px; }
+  .msg .meta {
+    float: right; margin: 8px 0 0 10px;
+    font-size: 11px; color: #667781; white-space: nowrap;
+  }
+  .msg .ticks { color: #53bdeb; font-size: 12px; letter-spacing: -3px; margin-left: 3px; }
+
+  /* Composer */
+  .composer {
+    flex: none; display: flex; align-items: flex-end; gap: 8px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    background: #f0f2f5;
+  }
+  .input-pill {
+    flex: 1; display: flex; align-items: center; gap: 6px;
+    background: #fff; border-radius: 24px; padding: 4px 6px 4px 14px;
+    box-shadow: 0 1px 1px rgba(0,0,0,.1);
+  }
+  .input-pill .emoji { font-size: 20px; color: #8696a0; cursor: default; }
+  #text {
+    flex: 1; border: 0; outline: none; font-size: 15.5px; padding: 9px 2px;
+    background: transparent; color: #111b21; min-width: 0;
+  }
+  #send {
+    width: 46px; height: 46px; border-radius: 50%; border: 0; flex: none;
+    background: #25d366; color: #fff; font-size: 19px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  }
+  #send:hover { background: #1eb85a; }
+  #send:disabled { background: #aebac1; cursor: default; }
+  #reconnectBar {
+    flex: none; display: none; align-items: center; justify-content: center; gap: 10px;
+    background: #fdf3c6; color: #54656f; font-size: 13px; padding: 7px 12px;
+  }
+  #reconnectBar button {
+    border: 0; border-radius: 14px; padding: 4px 14px; font-weight: 600;
+    background: #008069; color: #fff; cursor: pointer;
+  }
   .hidden { display: none !important; }
 </style>
 </head>
 <body>
-<div class="app">
-  <h1>Real-Time Chat</h1>
-  <p class="sub">API Gateway WebSocket + Lambda + DynamoDB on AWS (ap-south-1)</p>
-
-  <div class="card" id="joinCard">
-    <div class="row">
-      <input type="text" id="name" placeholder="Your name" maxlength="40" autocomplete="name" />
-      <button id="join">Join chat</button>
+<div class="phone">
+  <header>
+    <div class="avatar" id="headAvatar">💬</div>
+    <div class="head-text">
+      <div class="head-title">Real-Time Chat</div>
+      <div class="head-sub" id="statusText">AWS Lambda + WebSocket</div>
     </div>
+    <div class="head-icons"><span>📹</span><span>📞</span><span>⋮</span></div>
+  </header>
+
+  <div id="joinCard">
+    <div class="big-avatar">💬</div>
+    <h1>Welcome to the chat</h1>
+    <p>Enter your name to join. Messages travel live through API Gateway WebSocket + Lambda + DynamoDB on AWS.</p>
+    <input type="text" id="name" placeholder="Your name" maxlength="40" autocomplete="name" />
+    <button id="join">Join chat</button>
   </div>
 
-  <div class="card hidden" id="chatCard">
-    <p id="status"><span class="dot" id="dot"></span><span id="statusText">Disconnected</span>
-      <button id="reconnect" class="hidden" style="float:right;padding:4px 10px;font-size:13px;">Reconnect</button></p>
+  <div id="chatCard" class="hidden">
+    <div id="reconnectBar"><span>Connection lost</span><button id="reconnect">Reconnect</button></div>
     <div id="messages"></div>
-    <div class="row" style="margin-top:12px;">
-      <input type="text" id="text" placeholder="Type a message…" maxlength="1000" />
-      <button id="send">Send</button>
+    <div class="composer">
+      <div class="input-pill">
+        <span class="emoji">😊</span>
+        <input type="text" id="text" placeholder="Message" maxlength="1000" autocomplete="off" />
+      </div>
+      <button id="send" title="Send">➤</button>
     </div>
   </div>
 </div>
@@ -53,14 +171,34 @@
 <script>
   var WS_URL = "wss://k0n70yoazi.execute-api.ap-south-1.amazonaws.com/prod";
   var ws = null, username = "", seen = {};
+  var COLORS = ["#e91e63", "#9c27b0", "#3f51b5", "#009688", "#ff5722", "#795548", "#607d8b", "#c2185b"];
 
   var $ = function (id) { return document.getElementById(id); };
 
+  function colorFor(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return COLORS[h % COLORS.length];
+  }
+
+  function timeNow(iso) {
+    var d = iso ? new Date(iso) : new Date();
+    if (isNaN(d)) d = new Date();
+    var h = d.getHours(), m = d.getMinutes();
+    var ampm = h >= 12 ? "pm" : "am";
+    h = h % 12 || 12;
+    return h + ":" + (m < 10 ? "0" : "") + m + " " + ampm;
+  }
+
   function setStatus(on, label) {
-    $("dot").className = "dot" + (on ? " on" : "");
     $("statusText").textContent = label;
-    $("reconnect").className = on ? "hidden" : "";
+    $("reconnectBar").style.display = on ? "none" : "flex";
     $("send").disabled = !on;
+  }
+
+  function scrollDown() {
+    var m = $("messages");
+    m.scrollTop = m.scrollHeight;
   }
 
   function addSystem(text) {
@@ -71,36 +209,44 @@
     scrollDown();
   }
 
-  function addMessage(who, text, mine) {
+  function addMessage(who, text, mine, sentAt) {
     var el = document.createElement("div");
     el.className = "msg" + (mine ? " me" : "");
-    var w = document.createElement("span");
-    w.className = "who";
-    w.textContent = mine ? "You" : who;
-    el.appendChild(w);
+    if (!mine) {
+      var w = document.createElement("span");
+      w.className = "who";
+      w.style.color = colorFor(who || "?");
+      w.textContent = who;
+      el.appendChild(w);
+    }
     el.appendChild(document.createTextNode(text));
+    var meta = document.createElement("span");
+    meta.className = "meta";
+    meta.textContent = timeNow(sentAt);
+    if (mine) {
+      var ticks = document.createElement("span");
+      ticks.className = "ticks";
+      ticks.textContent = "✓✓";
+      meta.appendChild(ticks);
+    }
+    el.appendChild(meta);
     $("messages").appendChild(el);
     scrollDown();
   }
 
-  function scrollDown() {
-    var m = $("messages");
-    m.scrollTop = m.scrollHeight;
-  }
-
   function connect() {
-    setStatus(false, "Connecting…");
+    setStatus(false, "connecting…");
     ws = new WebSocket(WS_URL);
-    ws.onopen = function () { setStatus(true, "Connected as " + username); };
-    ws.onclose = function () { setStatus(false, "Disconnected"); };
-    ws.onerror = function () { setStatus(false, "Connection error"); };
+    ws.onopen = function () { setStatus(true, "online · " + username); };
+    ws.onclose = function () { setStatus(false, "disconnected"); };
+    ws.onerror = function () { setStatus(false, "connection error"); };
     ws.onmessage = function (event) {
       var data;
       try { data = JSON.parse(event.data); } catch (e) { return; }
       if (data.type === "system") { addSystem(data.message); return; }
       if (data.type === "message") {
-        if (data.clientMsgId && seen[data.clientMsgId]) return; // own echo, already shown
-        addMessage(data.username, data.message, data.username === username);
+        if (data.clientMsgId && seen[data.clientMsgId]) return;
+        addMessage(data.username, data.message, data.username === username, data.sentAt);
       }
     };
   }
@@ -108,8 +254,14 @@
   function join() {
     username = $("name").value.trim();
     if (!username) { $("name").focus(); return; }
-    $("joinCard").className = "card hidden";
-    $("chatCard").className = "card";
+    $("headAvatar").textContent = username.charAt(0).toUpperCase();
+    $("joinCard").className = "hidden";
+    $("chatCard").className = "";
+    var pill = document.createElement("div");
+    pill.className = "day-pill";
+    pill.textContent = "TODAY";
+    $("messages").appendChild(pill);
+    addSystem("🔒 Messages are delivered live via your AWS backend");
     connect();
     $("text").focus();
   }
@@ -120,7 +272,7 @@
     var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
     seen[id] = true;
     ws.send(JSON.stringify({ action: "sendMessage", username: username, message: text, clientMsgId: id }));
-    addMessage(username, text, true); // optimistic render
+    addMessage(username, text, true, null);
     $("text").value = "";
     $("text").focus();
   }
