@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Real-Time Chat — Lambda + WebSocket + API Gateway</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; min-height: 100vh; }
+  .app { width: min(720px, 100%); display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+  h1 { font-size: 20px; margin: 8px 0 0; }
+  .sub { color: #94a3b8; font-size: 13px; margin: 0; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+  input[type="text"] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font-size: 15px; }
+  button { padding: 10px 16px; border: 0; border-radius: 8px; background: #f59e0b; color: #111827; font-weight: 600; cursor: pointer; font-size: 15px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; }
+  #status { font-size: 13px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; margin-right: 6px; }
+  .dot.on { background: #22c55e; }
+  #messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 320px; max-height: 60vh; }
+  .msg { max-width: 80%; padding: 8px 12px; border-radius: 14px; background: #334155; align-self: flex-start; word-break: break-word; }
+  .msg.me { background: #b45309; align-self: flex-end; }
+  .msg .who { display: block; font-size: 11px; color: #cbd5e1; margin-bottom: 2px; }
+  .system { align-self: center; font-size: 12px; color: #94a3b8; background: #1e293b; border: 1px solid #334155; padding: 4px 10px; border-radius: 999px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Real-Time Chat</h1>
+  <p class="sub">API Gateway WebSocket + Lambda + DynamoDB on AWS (ap-south-1)</p>
+
+  <div class="card" id="joinCard">
+    <div class="row">
+      <input type="text" id="name" placeholder="Your name" maxlength="40" autocomplete="name" />
+      <button id="join">Join chat</button>
+    </div>
+  </div>
+
+  <div class="card hidden" id="chatCard">
+    <p id="status"><span class="dot" id="dot"></span><span id="statusText">Disconnected</span>
+      <button id="reconnect" class="hidden" style="float:right;padding:4px 10px;font-size:13px;">Reconnect</button></p>
+    <div id="messages"></div>
+    <div class="row" style="margin-top:12px;">
+      <input type="text" id="text" placeholder="Type a message…" maxlength="1000" />
+      <button id="send">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  var WS_URL = "wss://k0n70yoazi.execute-api.ap-south-1.amazonaws.com/prod";
+  var ws = null, username = "", seen = {};
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function setStatus(on, label) {
+    $("dot").className = "dot" + (on ? " on" : "");
+    $("statusText").textContent = label;
+    $("reconnect").className = on ? "hidden" : "";
+    $("send").disabled = !on;
+  }
+
+  function addSystem(text) {
+    var el = document.createElement("div");
+    el.className = "system";
+    el.textContent = text;
+    $("messages").appendChild(el);
+    scrollDown();
+  }
+
+  function addMessage(who, text, mine) {
+    var el = document.createElement("div");
+    el.className = "msg" + (mine ? " me" : "");
+    var w = document.createElement("span");
+    w.className = "who";
+    w.textContent = mine ? "You" : who;
+    el.appendChild(w);
+    el.appendChild(document.createTextNode(text));
+    $("messages").appendChild(el);
+    scrollDown();
+  }
+
+  function scrollDown() {
+    var m = $("messages");
+    m.scrollTop = m.scrollHeight;
+  }
+
+  function connect() {
+    setStatus(false, "Connecting…");
+    ws = new WebSocket(WS_URL);
+    ws.onopen = function () { setStatus(true, "Connected as " + username); };
+    ws.onclose = function () { setStatus(false, "Disconnected"); };
+    ws.onerror = function () { setStatus(false, "Connection error"); };
+    ws.onmessage = function (event) {
+      var data;
+      try { data = JSON.parse(event.data); } catch (e) { return; }
+      if (data.type === "system") { addSystem(data.message); return; }
+      if (data.type === "message") {
+        if (data.clientMsgId && seen[data.clientMsgId]) return; // own echo, already shown
+        addMessage(data.username, data.message, data.username === username);
+      }
+    };
+  }
+
+  function join() {
+    username = $("name").value.trim();
+    if (!username) { $("name").focus(); return; }
+    $("joinCard").className = "card hidden";
+    $("chatCard").className = "card";
+    connect();
+    $("text").focus();
+  }
+
+  function send() {
+    var text = $("text").value.trim();
+    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+    var id = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    seen[id] = true;
+    ws.send(JSON.stringify({ action: "sendMessage", username: username, message: text, clientMsgId: id }));
+    addMessage(username, text, true); // optimistic render
+    $("text").value = "";
+    $("text").focus();
+  }
+
+  $("join").addEventListener("click", join);
+  $("name").addEventListener("keydown", function (e) { if (e.key === "Enter") join(); });
+  $("send").addEventListener("click", send);
+  $("text").addEventListener("keydown", function (e) { if (e.key === "Enter") send(); });
+  $("reconnect").addEventListener("click", connect);
+</script>
+</body>
+</html>
