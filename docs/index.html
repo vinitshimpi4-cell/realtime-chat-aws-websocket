@@ -236,7 +236,7 @@
 
   function connect() {
     setStatus(false, "connecting…");
-    ws = new WebSocket(WS_URL);
+    ws = new WebSocket(WS_URL + "?username=" + encodeURIComponent(username));
     ws.onopen = function () { setStatus(true, "online · " + username); };
     ws.onclose = function () { setStatus(false, "disconnected"); };
     ws.onerror = function () { setStatus(false, "connection error"); };

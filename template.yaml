@@ -78,14 +78,14 @@ Resources:
   ConnectRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       RouteKey: $connect
       AuthorizationType: NONE
       Target: !Sub "integrations/${ConnectIntegration}"
   ConnectIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       IntegrationType: AWS_PROXY
       IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ConnectFunction.Arn}/invocations"
   ConnectPermission:
@@ -99,14 +99,14 @@ Resources:
   DisconnectRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       RouteKey: $disconnect
       AuthorizationType: NONE
       Target: !Sub "integrations/${DisconnectIntegration}"
   DisconnectIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       IntegrationType: AWS_PROXY
       IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DisconnectFunction.Arn}/invocations"
   DisconnectPermission:
@@ -120,14 +120,14 @@ Resources:
   SendMessageRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       RouteKey: sendMessage
       AuthorizationType: NONE
       Target: !Sub "integrations/${SendMessageIntegration}"
   SendMessageIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       IntegrationType: AWS_PROXY
       IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${SendMessageFunction.Arn}/invocations"
   SendMessagePermission:
@@ -141,14 +141,14 @@ Resources:
   DefaultRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       RouteKey: $default
       AuthorizationType: NONE
       Target: !Sub "integrations/${DefaultIntegration}"
   DefaultIntegration:
     Type: AWS::ApiGatewayV2::Integration
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       IntegrationType: AWS_PROXY
       IntegrationUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${DefaultFunction.Arn}/invocations"
   DefaultPermission:
@@ -162,7 +162,7 @@ Resources:
   ChatStage:
     Type: AWS::ApiGatewayV2::Stage
     Properties:
-      ApiId: !Ref ChatWebSocketApi
+      ApiId: !GetAtt ChatWebSocketApi.ApiId
       StageName: prod
       AutoDeploy: true
 
